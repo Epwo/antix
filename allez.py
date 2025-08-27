@@ -3,7 +3,7 @@ import time
 
 TIMEOUT = 5
 WIKI_API = "https://fr.wikipedia.org/w/api.php"
-WIKIDATA_API = "https://www.wikidata.org/wiki/Special:EntityData/{}.json"
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 forbidden_words = [
     "homme",
     "femme",
@@ -43,6 +43,7 @@ def get_random_non_person():
                     "rnlimit": 1,
                     "format": "json",
                 },
+                headers={"User-Agent": "AntixBot/1.0 (https://example.com)"},
             )
             r.raise_for_status()
             r = r.json()
@@ -88,13 +89,31 @@ def get_random_non_person():
 
         # 3. Query Wikidata to check "instance of"
         try:
-            r3 = requests.get(WIKIDATA_API.format(wikidata_id)).json()
+            r3_resp = requests.get(
+                WIKIDATA_API,
+                params={
+                    "action": "wbgetentities",
+                    "ids": wikidata_id,
+                    "format": "json",
+                },
+                headers={"User-Agent": "AntixBot/1.0 (https://example.com)"},  # always include this
+                timeout=10,
+            )
+            r3_resp.raise_for_status()
+
+            if "application/json" not in r3_resp.headers.get("Content-Type", ""):
+                print(f"Invalid response from Wikidata for {wikidata_id}: {r3_resp.text[:200]}")
+                continue  # skip and try another page
+
+            r3 = r3_resp.json()
         except Exception as e:
             if hasattr(e, "response") and e.response.status_code == 429:
                 print(f"Rate limit exceeded, waiting {TIMEOUT} seconds...")
                 time.sleep(TIMEOUT)
                 continue
+
             print(f"Error fetching Wikidata entity for {wikidata_id}: {e}")
+            
 
         entity = r3["entities"][wikidata_id]
         claims = entity.get("claims", {})
